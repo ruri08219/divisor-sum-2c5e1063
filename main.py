@@ -10,8 +10,7 @@ for _i in range(3, 100, 2):
         _s[_st::_i] = b"\x00" * (((len(_s) - 1 - _st) // _i) + 1)
 PRIMES = [2 * i + 1 for i in range(1, 5000) if _s[i]]
 
-# Group the primes into blocks whose products stay near 1400 bits, so one
-# gcd per block finds every small prime factor of a number at once.
+# Prime blocks near 1400 bits: one gcd per block finds its factors.
 BLOCKS = []
 _cur = []
 _bits = 0
@@ -38,6 +37,8 @@ def is_prime(n):
     d >>= s
     if n < 4759123141:
         bases = (2, 7, 61)
+    elif n < 2152302898747:
+        bases = (2, 3, 5, 7, 11)
     else:
         bases = (2, 325, 9375, 28178, 450775, 9780504, 1795265022)
     for a in bases:
@@ -57,18 +58,18 @@ def is_prime(n):
 
 
 def rho(n):
-    # Pollard's rho with Brent's cycle search; a gcd every 128 steps.
-    # Restart with the next polynomial constant when a search degenerates
-    # or runs past the step cap, so one unlucky polynomial cannot stall.
+    # Pollard-Brent, gcd every 128 steps. A restart takes the next
+    # polynomial constant and a fresh start; the high step cap keeps
+    # the birthday advantage on hard semiprimes near 2^31.
     c = 1
     while True:
-        y = 2
+        y = c + 1
         r = 1
         q = 1
         g = 1
         x = y
         ys = y
-        while g == 1 and r <= 1 << 15:
+        while g == 1 and r <= 1 << 18:
             x = y
             for _ in range(r):
                 y = (y * y + c) % n
@@ -108,7 +109,7 @@ def rho(n):
 
 
 def factor_rest(m, out):
-    # m has no prime factor below 10000; append its prime factors to out.
+    # m is coprime to every prime below 10000.
     stack = [m]
     while stack:
         n = stack.pop()
@@ -141,14 +142,21 @@ def sigma(x):
         for block, bp in zip(BLOCKS, BLOCKP):
             if m == 1:
                 break
+            if block[0] * block[0] > m:
+                fac.append(m)
+                m = 1
+                break
             g = gcd(m, bp)
             if g == 1:
                 continue
             for p in block:
                 if g % p == 0:
+                    g //= p
                     while m % p == 0:
                         fac.append(p)
                         m //= p
+                    if g == 1:
+                        break
     if m > 1:
         factor_rest(m, fac)
     fac.sort()
